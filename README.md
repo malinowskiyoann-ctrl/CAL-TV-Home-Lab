@@ -1,89 +1,105 @@
-# TV Home Lab · CAL
+# CAL · TV Home Lab
 
-Un écran d'accueil Android TV sur mesure pour la famille, installé sur une Xiaomi MiTV (Android TV 11). Il remplace l'accueil Google sur la touche Accueil de la télécommande, et on peut revenir à l'original en une commande.
+**A lightweight, customizable Android TV home screen for modest hardware.**
 
-![Accueil TV Home Lab](docs/screenshots/accueil.jpg)
+[English](README.md) · [Français](README.fr.md)
 
-## Ce qu'il fait
+![CAL TV Home Lab home screen](docs/screenshots/accueil.jpg)
 
-- **Applis favorites** en bandeaux (logos fournis par les applis), puis toutes les applis.
-- **Widgets** : météo (Open-Meteo), animés de la semaine sur Crunchyroll (AniList), reprise des séries (Watch Next d'Android TV), entrées HDMI, applis récentes, réglages rapides (image, son, réseau).
-- **Fonds d'écran** : thème CAL fixe, fonds néon intégrés, ou carrousel d'images de la TV (`Pictures/`) qui change toutes les 20 min à 24 h, avec un écran de sélection.
-- **Économiseur d'écran** « CAL » : l'heure en Orbitron sur le fond du moment.
-- **Touche Accueil** : un service d'accessibilité redirige l'accueil Google vers TV Home Lab (le launcher Google reste installé et actif).
+![Version](https://img.shields.io/badge/version-0.7.7-7C3AED) ![Platform](https://img.shields.io/badge/platform-Android%20TV-3DDC84) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-| Fond néon | Fond CAL | Économiseur |
+## Overview
+
+TV Home Lab is an experimental, family-oriented Android TV launcher built with Kotlin and Jetpack Compose for TV. It prioritizes remote-control navigation, visual personalization and rendering efficiency. The original Google launcher remains installed; changes are designed to be reversible.
+
+**Status:** source snapshot 0.7.7 · tested on one Xiaomi MiTV-MSSP3 running Android TV 11. Wider compatibility is not yet established.
+
+## Features
+
+- Favorite applications and an all-apps view.
+- Weather, weekly anime listings, Watch Next, HDMI inputs, recent apps and quick settings.
+- CAL and neon wallpapers, plus a configurable local image carousel.
+- CAL clock screensaver.
+- Optional Home-button redirection through an accessibility service.
+
+| Neon theme | CAL theme | Screensaver |
 |---|---|---|
 | ![](docs/screenshots/fond_neon.jpg) | ![](docs/screenshots/fond_cal.jpg) | ![](docs/screenshots/economiseur.jpg) |
 
-## Pensé pour une TV modeste
+## Performance-first design
 
-La cible a un GPU Mali-470 (OpenGL ES 2.0 seulement) et 1,8 Go de RAM. D'où quelques règles (détail dans [`shared/reports/PERF_V0.1.md`](shared/reports/PERF_V0.1.md)) : pas de flou ni de shader, une seule couche plein écran par image, dégradés « cuits » dans le fond, pas de grands panneaux remplis au repos.
+The reference television has a Mali-470 GPU and approximately 1.8 GB of RAM. The design avoids expensive real-time blur, minimizes full-screen layers and uses pre-rendered wallpaper effects.
 
-Mesuré sur la TV (`tools/adb/bench_alternate.sh`, même état de TV) :
+Historical measurements from the same device:
 
-| | Accueil Google | TV Home Lab |
-|---|---|---|
-| Images saccadées | 19,6 % | 8,2 % |
-| Affichage à froid | | ≈ 0,8 s |
-| Mémoire (PSS) | | ≈ 86 Mo |
+| Metric | Google launcher | TV Home Lab |
+|---|---:|---:|
+| Janky frames (0.6.0) | 19.6% | 8.2% |
+| Foreground PSS (0.6.0) | — | 125 MB |
+| Cold first display (0.5.7, compiled) | — | 0.7–0.9 s |
 
-## Construire et installer
+The jank reduction is approximately 58% relative to the baseline in that particular comparison. These are historical observations, not independently replicated results or benchmarks of 0.7.7. Memory in 0.6.0 exceeded the project's 120 MB budget.
 
-Prérequis : JDK 17+, SDK Android (compileSdk 36), ADB, et le débogage ADB activé sur la TV.
+See the [performance report](shared/reports/PERF_V0.1.md) for methods, versions and limitations.
 
-Les scripts lisent l'adresse ADB de la TV dans `-Tv` ou dans la variable d'environnement `TVHOMELAB_TV` :
+## Build from source
 
-```powershell
-$env:TVHOMELAB_TV = "<IP_TV>:5555"   # adresse de ta TV sur le réseau local
+Requirements: JDK 17, Android SDK with platform 36, and the included Gradle wrapper. Minimum SDK is 28; this does not establish compatibility with every Android TV device.
+
+```bash
+cd android
+./gradlew clean assembleRelease
 ```
 
+On Windows use `gradlew.bat clean assembleRelease` from the same directory.
+
+Output: `android/app/build/outputs/apk/release/app-release.apk`. The current release build uses local debug signing; it is not a production-signed distribution.
+
+## Deploy and restore
+
+Use only a television you control. Enable ADB temporarily and configure its address:
+
 ```powershell
-# Compiler, installer, précompiler et vérifier (adapter l'adresse de la TV)
+$env:TVHOMELAB_TV = "<IP_TV>:5555"
 .\tools\deployment\deploy.ps1
 ```
 
-Pour en faire l'accueil (aperçu sans `-Apply`, rien n'est modifié) :
+Preview launcher changes before applying:
 
 ```powershell
+.\tools\deployment\enable-homelab.ps1
 .\tools\deployment\enable-homelab.ps1 -Apply
 ```
 
-Pour revenir à l'accueil Google :
+Restore the original Google home screen:
 
 ```powershell
 .\tools\rollback\restore-google.ps1 -Apply
 ```
 
-Chaque modification de la TV et sa commande inverse sont notées dans [`shared/reports/ROLLBACK_PLAN.md`](shared/reports/ROLLBACK_PLAN.md). Aucun root, aucun paquet système désactivé.
+See the [rollback plan](shared/reports/ROLLBACK_PLAN.md). No root is required. Disable network debugging when finished.
 
-## Organisation
+## Configuration and privacy
 
-| Dossier | Contenu |
+Weather city and coordinates are build-time settings in `android/gradle.properties`; Paris is the default. Weather and anime widgets use external services (Open-Meteo and AniList). The project is not fully offline. Optional accessibility, usage and media permissions support specific features; see the source and device documentation before granting them.
+
+## Repository map
+
+| Path | Purpose |
 |---|---|
-| `android/` | Appli Kotlin + Jetpack Compose for TV (`fr.geekyoann.tv`) |
-| `tools/` | Déploiement, retour arrière, mesures de performance, audit en lecture seule, génération des fonds |
-| `shared/reports/` | Inventaire de la TV, carte des touches de la télécommande, performances, journal de retour arrière |
-| `coordination/` | Plan, décisions, backlog |
-| `research/` | Recherches (launchers existants, évolution de Google TV) |
+| `android/` | Kotlin application and build configuration |
+| `tools/` | Deployment, rollback, diagnostics and design utilities |
+| `shared/reports/` | Technical observations and historical benchmarks |
+| `coordination/` | Development decisions and backlog |
+| `research/` | Background research |
+| `design/` | CAL design system |
 
-[`ETAT_ACTUEL.md`](ETAT_ACTUEL.md) résume l'état du projet.
+[Current project state](ETAT_ACTUEL.md) (French) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
-## Limites
+## Credits and license
 
-- Testé sur une seule TV : Xiaomi MiTV-MSSP3 (Android TV 11). Les touches dédiées et le panneau Entrées dépendent du constructeur.
-- La ville de la météo se règle dans `android/gradle.properties` (`tvhomelab.weather.city`, `.lat`, `.lon`), Paris par défaut.
-- Sur Android 11, « Forcer l'arrêt » de l'appli coupe le service de la touche Accueil : l'accueil affiche alors un avertissement.
+Concept, design and testing: Yoann. Code, measurements and deployment executed with Claude Opus 5.5 in Claude Code. Public documentation maintained with ChatGPT assistance.
 
-## Crédits
+Based on [product-noob/android-tv-launcher](https://github.com/product-noob/android-tv-launcher) (MIT). Weather data by [Open-Meteo](https://open-meteo.com/); anime data via AniList. See [third-party notices](THIRD_PARTY_NOTICES.md) for component licenses and credits.
 
-- Idée, design et tests : Yoann.
-- Code, mesures et déploiement exécutés par **Claude Opus 5.5** dans Claude Code.
-- Point de départ : [product-noob/android-tv-launcher](https://github.com/product-noob/android-tv-launcher) (MIT, voir `android/LICENSE-product-noob`).
-- Polices Inter et Orbitron (SIL OFL 1.1), icônes Tabler (MIT), météo Open-Meteo (CC BY 4.0), animés AniList : détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Les noms et logos des applis de streaming visibles sur les captures appartiennent à leurs propriétaires. Ce projet n'est affilié ni à Google ni à Xiaomi.
-
-## Licence
-
-[MIT](LICENSE)
+[MIT license](LICENSE). Third-party components retain their own licenses. Product names and logos belong to their owners. No affiliation with Google or Xiaomi.
