@@ -1,0 +1,81 @@
+{
+ "updated": "2026-12-01",
+ "tasks": [
+  {
+   "id": "T-001",
+   "agent": "COORDINATOR",
+   "title": "Structure du projet",
+   "status": "done"
+  },
+  {
+   "id": "T-002",
+   "agent": "TV-AUDITOR",
+   "title": "Découverte réseau et autorisation ADB",
+   "status": "done"
+  },
+  {
+   "id": "T-003",
+   "agent": "TV-AUDITOR",
+   "title": "Audit initial en lecture seule",
+   "status": "done",
+   "note": "dumpsys bloqué : à compléter (T-006)"
+  },
+  {
+   "id": "T-004",
+   "agent": "RESEARCHER",
+   "title": "Audit des dépôts et de la doc officielle",
+   "status": "done",
+   "output": "research/REPOSITORY_RESEARCH.md"
+  },
+  {
+   "id": "T-005",
+   "agent": "UI-DESIGNER",
+   "title": "Design system v0",
+   "status": "done"
+  },
+  {
+   "id": "T-006",
+   "agent": "TV-AUDITOR",
+   "title": "Audit complet après redémarrage",
+   "status": "done"
+  },
+  {
+   "id": "T-007",
+   "agent": "INTEGRATION",
+   "title": "Cartographie des touches de la télécommande (getevent) + comportement HOME",
+   "status": "done",
+   "needs_user": true,
+   "output": "shared/reports/REMOTE_KEYMAP.md",
+   "note": "HOME = KEYCODE_HOME standard"
+  },
+  {
+   "id": "T-008",
+   "agent": "QA-SECURITY",
+   "title": "Mesure de référence am start -W des 6 applis",
+   "status": "partial",
+   "note": "Affichage Netflix 824 ms, Prime 1,05 s observés ; am start -W à froid restant"
+  },
+  {
+   "id": "T-009",
+   "agent": "ANDROID-CORE",
+   "title": "Fork allégé product-noob + APK V0.1",
+   "status": "done",
+   "output": "builds/geekyoann-tv-0.1.0-release.apk"
+  },
+  {
+   "id": "T-010",
+   "agent": "FAMILY",
+   "title": "Spécification des profils et du mode enfant",
+   "status": "todo"
+  },
+  {
+   "id": "T-011",
+   "agent": "QA-SECURITY",
+   "title": "Installer V0.1 sur la TV et mesurer la Gate G2 (PSS, démarrage, fluidité)",
+   "status": "done",
+   "needs_user": true,
+   "output": "shared/reports/PERF_V0.1.md",
+   "note": "G2 validée avec V0.1.1"
+  }
+ ]
+}

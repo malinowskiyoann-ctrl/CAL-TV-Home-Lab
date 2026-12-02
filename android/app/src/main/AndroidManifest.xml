@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV Home Lab — V0.5 : appli d'accueil possible (CATEGORY_HOME), le launcher Google reste installé. Réseau uniquement pour les widgets
+     météo (Open-Meteo) et animés (AniList) : aucune donnée personnelle envoyée. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.software.leanback" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Applis récentes : accordée seulement par ADB (appops), sinon le widget reste masqué -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ProtectedPermissions" />
+
+    <!-- « Continuer le visionnage » : permission demandée à l'utilisateur par une fenêtre Android -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+
+    <!-- Carrousel « Photos » / dossier Pictures/GeekYoann : lecture des images de la TV, demandée à l'utilisateur -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+    <!-- Lister les applis TV installées (obligatoire depuis Android 11) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:banner="@drawable/banner"
+        android:theme="@style/Theme.Launcher"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <!-- V0.5 : éligible comme appli d'accueil. Rien ne change tant que le HOME par défaut n'est pas attribué
+                 (cmd package set-home-activity) ; retour : set-home-activity com.google.android.tvlauncher/.MainActivity -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Économiseur d'écran CAL (V0.4) : à choisir dans Paramètres > Préférences de l'appareil > Économiseur d'écran -->
+        <service
+            android:name=".CalDream"
+            android:exported="true"
+            android:label="TV Home Lab · CAL"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!-- V0.5 : garde du bouton Accueil (voir HomeGuardService.kt). Activé uniquement par un réglage d'accessibilité. -->
+        <service
+            android:name=".HomeGuardService"
+            android:exported="true"
+            android:label="@string/home_guard_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_guard" />
+        </service>
+    </application>
+</manifest>

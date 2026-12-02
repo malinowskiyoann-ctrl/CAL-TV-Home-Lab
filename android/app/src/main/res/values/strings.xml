@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TV Home Lab</string>
+    <string name="home_guard_label">TV Home Lab · bouton Accueil</string>
+    <string name="home_guard_description">Ouvre TV Home Lab quand l’accueil Google s’affiche (touche Accueil). Ne lit aucun contenu de l’écran.</string>
+</resources>

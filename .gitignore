@@ -1,0 +1,23 @@
+# Données brutes de la TV et captures : locales uniquement
+audit/baseline/
+audit/screenshots/
+# Ressources sous licence tierce (usage privé)
+design/avatars/
+design/backgrounds/
+design/references/
+# Builds
+builds/
+android/**/build/
+android/.gradle/
+*.apk
+local.properties
+audit/remote/
+# Gradle / Kotlin / IDE
+android/build/
+android/.kotlin/
+.idea/
+*.iml
+__pycache__/
+*.pyc
+# Copie publique pour GitHub (dépôt séparé)
+export/
