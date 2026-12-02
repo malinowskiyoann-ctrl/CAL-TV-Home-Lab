@@ -48,7 +48,7 @@ Requirements: JDK 17, Android SDK with platform 36, and the included Gradle wrap
 
 ```bash
 cd android
-./gradlew clean assembleRelease
+bash ./gradlew clean assembleRelease
 ```
 
 On Windows use `gradlew.bat clean assembleRelease` from the same directory.
