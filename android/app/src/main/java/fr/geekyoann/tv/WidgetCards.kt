@@ -175,14 +175,21 @@ fun WeatherContent(w: Weather?, failed: Boolean) {
         Text(if (failed) "Météo indisponible (réseau)" else "Chargement…", color = Cal.TextDim, fontSize = 14.sp)
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(w.icon), contentDescription = null, tint = Cal.Amber, modifier = Modifier.size(38.dp))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("${w.temp} °C", color = Cal.Text, fontSize = 26.sp, fontFamily = UiDisplay, fontWeight = FontWeight.SemiBold)
-            Text(w.label, color = Cal.Text, fontSize = 12.sp)
-            Text("↑ ${w.max} °C   ↓ ${w.min} °C   ·  $WEATHER_CITY", color = Cal.TextDim, fontSize = 10.sp)
+    Box(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(w.icon), contentDescription = null, tint = Cal.Amber, modifier = Modifier.size(38.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("${w.temp} °C", color = Cal.Text, fontSize = 26.sp, fontFamily = UiDisplay, fontWeight = FontWeight.SemiBold)
+                Text(w.label, color = Cal.Text, fontSize = 12.sp)
+                Text("↑ ${w.max} °C   ↓ ${w.min} °C   ·  $WEATHER_CITY", color = Cal.TextDim, fontSize = 10.sp)
+            }
         }
+        // Attribution demandée par la licence CC BY 4.0 des données Open-Meteo : discrète, style HUD CAL
+        Text(
+            "OPEN-METEO.COM", color = Cal.TextDim.copy(alpha = 0.7f), fontSize = 8.sp, fontFamily = UiTitle,
+            letterSpacing = 1.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomEnd),
+        )
     }
 }
 
