@@ -13,3 +13,9 @@ TV Home Lab is an experimental Android TV project. Small, focused pull requests 
 Code synchronization from the private development environment uses reviewed public-export branches. Public documentation changes should remain separate from application changes.
 
 Les contributions en français sont les bienvenues. Indiquez le modèle de TV, la version Android, les étapes de reproduction et les tests effectués. Ne publiez aucune donnée personnelle.
+
+## Source ownership and synchronization
+
+The public repository is a reviewed projection of the development source. Application code, build configuration, deployment tools and technical reports are synchronized from development; changes to these files must be reconciled with the development source before the next export. Public-facing documentation (including android/README.md), screenshots, license notices and .github/ are maintained separately. Keep changes to each ownership domain in separate pull requests. A synchronization must preserve public-owned files and should stop if unexpected changes to development-owned files would be overwritten.
+
+The export pipeline is maintained separately from this public repository. Its local validation results do not replace public CI or review of the exported diff.
