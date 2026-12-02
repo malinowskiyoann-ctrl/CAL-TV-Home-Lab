@@ -7,7 +7,7 @@ Current source version: 0.7.7. See the [public README](../README.md) ([French](.
 JDK 17, Android SDK platform 36, included Gradle wrapper.
 
 ```bash
-./gradlew clean assembleRelease
+bash ./gradlew clean assembleRelease
 ```
 
 Run from this directory. On Windows use `gradlew.bat clean assembleRelease`.
