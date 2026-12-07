@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.delay
@@ -27,14 +28,16 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-class Wallpaper(val key: String, val image: ImageBitmap, val frosted: ImageBitmap)
+/** [accent] : couleur vive dominante du fond (option « Couleur d'accent : du fond » d'Apparence Lab). */
+class Wallpaper(val key: String, val image: ImageBitmap, val frosted: ImageBitmap, val accent: Color)
 
 // ~8 MB decoded; only held while the home screen is visible
 private const val CACHE_KEEP = 6
 
-private fun cacheFile(context: Context, ref: BgRef): java.io.File {
+private fun cacheFile(context: Context, ref: BgRef, scrim: ScrimLevel): java.io.File {
     val stamp = (ref as? BgRef.Disk)?.file?.lastModified() ?: 0L
-    val name = Integer.toHexString((ref.key + stamp).hashCode())
+    // Le voile est cuit dans l'image : un fichier par niveau d'assombrissement
+    val name = Integer.toHexString((ref.key + stamp + scrim.name).hashCode())
     return java.io.File(context.cacheDir, "wall_$name.jpg")
 }
 
@@ -49,42 +52,81 @@ fun lastBackgroundRef(context: Context): BgRef {
 }
 
 /** Comme [loadWallpaper], mais relit le fond déjà préparé s'il est en cache. */
-fun loadWallpaperCached(context: Context, ref: BgRef): Wallpaper? {
-    val f = cacheFile(context, ref)
+fun loadWallpaperCached(context: Context, ref: BgRef, scrim: ScrimLevel = ScrimLevel.Normal): Wallpaper? {
+    val f = cacheFile(context, ref, scrim)
     val w = if (f.exists()) {
         runCatching {
             val bmp = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })!!
             // Le flou du « verre » est calculé depuis l'image déjà voilée (160 px de large : quelques ms)
-            Wallpaper(ref.key, bmp.asImageBitmap(), frostedWallpaper(bmp) { _, _ -> 0f })
+            // Accent mesuré avant le voile, rangé à côté du fond en cache ; à défaut, mesuré sur l'image voilée
+            val acc = runCatching { Color(accentFile(f).readText().trim().toLong(16).toInt()) }.getOrNull() ?: vividAccent(bmp)
+            Wallpaper(ref.key, bmp.asImageBitmap(), frostedWallpaper(bmp) { _, _ -> 0f }, acc)
         }.getOrNull()
     } else null
-    val result = w ?: loadWallpaper(context, ref, saveTo = f)
+    val result = w ?: loadWallpaper(context, ref, scrim, saveTo = f)
     if (result != null) context.getSharedPreferences("geekyoann", Context.MODE_PRIVATE).edit().putString("last_bg", ref.key).apply()
     return result
 }
 
-fun loadWallpaper(context: Context, ref: BgRef, saveTo: java.io.File? = null): Wallpaper? {
+fun loadWallpaper(context: Context, ref: BgRef, scrim: ScrimLevel = ScrimLevel.Normal, saveTo: java.io.File? = null): Wallpaper? {
     val bitmap = decodeBackground(context, ref) ?: return null
+    // Avant le voile : sur l'image assombrie, les fins traits colorés passent sous le seuil
+    val accent = vividAccent(bitmap)
     val frosted = frostedWallpaper(bitmap, ::scrimAlpha)
     // TV Home Lab : le voile de lisibilité est « cuit » une fois dans l'image, au lieu de 3 dégradés plein écran
     // redessinés à chaque image (le Mali-470 est limité en remplissage)
     val baked = bakeScrim(bitmap)
     // Fonds photo/animés (très chargés) : voile renforcé, cuit une fois → lisibilité sans coût de rendu
-    if (ref !is BgRef.CalDefault && !(ref is BgRef.Asset && ref.path.contains("neon_"))) bakeDenseScrim(baked)
+    // (fonds CAL, néon et d'ambiance de saison : déjà sombres, pas de voile renforcé en « Normal »)
+    val busy = ref !is BgRef.CalDefault && !(ref is BgRef.Asset && (ref.path.contains("neon_") || ref.path.startsWith("season/")))
+    // Apparence Lab : Léger = voile de base seul ; Fort = voile renforcé partout, plus marqué sur les fonds chargés
+    val dense = when (scrim) {
+        ScrimLevel.Leger -> 0f
+        ScrimLevel.Normal -> if (busy) 1f else 0f
+        ScrimLevel.Fort -> if (busy) 1.4f else 0.8f
+    }
+    if (dense > 0f) bakeDenseScrim(baked, dense)
     if (saveTo != null) runCatching {
         saveTo.outputStream().use { baked.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        accentFile(saveTo).writeText(Integer.toHexString(accent.toArgb()))
         // On ne garde que les derniers fonds préparés
-        saveTo.parentFile?.listFiles { f -> f.name.startsWith("wall_") }?.sortedByDescending { it.lastModified() }
-            ?.drop(CACHE_KEEP)?.forEach { it.delete() }
+        saveTo.parentFile?.listFiles { f -> f.name.startsWith("wall_") && f.name.endsWith(".jpg") }?.sortedByDescending { it.lastModified() }
+            ?.drop(CACHE_KEEP)?.forEach { it.delete(); accentFile(it).delete() }
     }
-    return Wallpaper(ref.key, baked.asImageBitmap(), frosted)
+    return Wallpaper(ref.key, baked.asImageBitmap(), frosted, accent)
 }
 
-private fun bakeDenseScrim(out: Bitmap) {
+private fun accentFile(wall: java.io.File) = java.io.File(wall.path.removeSuffix(".jpg") + ".acc")
+
+/**
+ * Teinte vive dominante (histogramme de teintes pondéré par saturation × luminosité, sur une vignette 96×54),
+ * remontée en couleur néon lisible. Cyan CAL si le fond est trop terne. Quelques millisecondes, une fois par fond.
+ */
+fun vividAccent(bmp: Bitmap): Color {
+    val small = Bitmap.createScaledBitmap(bmp, 96, 54, true)
+    val bins = FloatArray(36)
+    val hsv = FloatArray(3)
+    var total = 0f
+    for (y in 0 until small.height) for (x in 0 until small.width) {
+        android.graphics.Color.colorToHSV(small.getPixel(x, y), hsv)
+        if (hsv[1] < 0.3f || hsv[2] < 0.2f) continue
+        val w = hsv[1] * hsv[2]
+        bins[(hsv[0] / 10f).toInt().coerceIn(0, 35)] += w
+        total += w
+    }
+    if (small !== bmp) small.recycle()
+    // Moins d'environ 1 % de pixels franchement colorés : fond trop terne, on garde le cyan CAL
+    if (total < 96 * 54 * 0.01f) return Cal.Nexus
+    // Bac le plus fort, lissé avec ses voisins
+    val best = (0 until 36).maxBy { bins[(it + 35) % 36] * 0.5f + bins[it] + bins[(it + 1) % 36] * 0.5f }
+    return Color(android.graphics.Color.HSVToColor(floatArrayOf(best * 10f + 5f, 0.72f, 1f)))
+}
+
+private fun bakeDenseScrim(out: Bitmap, k: Float = 1f) {
     val canvas = android.graphics.Canvas(out)
     val w = out.width.toFloat()
     val h = out.height.toFloat()
-    fun black(a: Float) = android.graphics.Color.argb((a * 255).toInt(), 0, 0, 0)
+    fun black(a: Float) = android.graphics.Color.argb(((a * k).coerceAtMost(0.9f) * 255).toInt(), 0, 0, 0)
     canvas.drawColor(black(0.28f))
     val paint = android.graphics.Paint()
     // Zone des widgets et des rangées (moitié basse)

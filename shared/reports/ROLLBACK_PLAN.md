@@ -94,3 +94,42 @@
 - Après [OBS] : picture_mode=9 (Film), picture_color_temperature=1 (Chaud), picture_backlight=51. Les autres valeurs du mode Personnaliser restent mémorisées par la TV.
 - Inverse : menu Image › Mode image › Personnaliser (retrouve rétroéclairage 100 / Froid), ou le mode d'origine du 1er décembre s'il est identifié.
 - Retour à l'accueil TV Home Lab vérifié.
+
+### 2026-12-06 — V0.8.0 installée (accord de Yoann)
+- Changement : logo C + L de connexions ; thèmes de saison Noël R3 / Halloween R3 (candidats de Yoann) choisis à l'exécution (Auto selon la date, ou carte « Thème ») ; vignette privée de compte à rebours (source src/personal, hors dépôt public).
+- Vérifié [OBS] : versionName=0.8.0, service Accueil actif, économiseur CAL, touche Accueil OK ; réglages conservés (fond Geek, 20 min). Thème testé en CAL puis remis sur Auto (Noël).
+- Fluidité [OBS], navigation dans les tuiles, même état de TV : Noël 22,4 % / 16,0 % d'images saccadées, CAL 29,4 % / 19,3 % ; pas de surcoût mesurable des décorations (variation de la TV). Neige des 9 premières secondes non mesurée.
+- Inverse : `adb -s <IP_TV>:5555 install -r -d builds/tvhomelab-0.7.7-release.apk`
+- À reprendre (Yoann) : remplissage gris des personnages (renne, bonhomme de neige) qui masque le fond ; titre « Vos applications » et vignette coupés en défilant vers le bas. Pas de push GitHub avant ces réglages.
+
+### 2026-12-06 — V0.8.1 installée (accord de Yoann)
+- Changement : fond d'ambiance fixe pendant un thème de saison (assets/season/noel.jpg, halloween.jpg ; accueil et économiseur), fonds personnels conservés pour le thème CAL ; bande du décor intégrée au défilement ; défilement par paliers (aucune rangée ni titre coupé).
+- Vérifié [OBS] : versionName=0.8.1, service Accueil, économiseur, touche Accueil OK ; séquence descente / remontée capturée sur la TV, rien de coupé.
+- Inverse : `adb -s <IP_TV>:5555 install -r -d builds/tvhomelab-0.8.0-release.apk` (ou 0.7.7 pour revenir avant les thèmes).
+
+### 2026-12-06 — V0.8.2 installée (accord de Yoann)
+- Changement : économiseur habillé selon le thème (coins, scène de Noël en haut avec neige au démarrage ; manoir d'Halloween en bas), horloge décalée pour laisser la place au décor ; thème CAL inchangé.
+- Vérifié [OBS] : versionName=0.8.2, service Accueil, économiseur, touche Accueil OK ; économiseur lancé sur la TV (DreamActivity de fr.geekyoann.tv), décor de Noël affiché.
+- Inverse : `adb -s <IP_TV>:5555 install -r -d builds/tvhomelab-0.8.1-release.apk`
+
+### 2026-12-06 — V0.8.4 « Apparence Lab » + recherche : INSTALLÉE (accord de Yoann, « tu peux faire un envoi et un test ») — remplace la 0.8.3, jamais installée
+- Changement : les cartes « Fond d'écran » et « Thème » et la fenêtre « Sélection » sont remplacées par une seule carte **Apparence Lab** et une seule fenêtre (rubriques à gauche : Thème, Fond d'écran, Sélection, Lisibilité, Couleur, Économiseur).
+- Nouveaux réglages (préférences `look_*`, valeurs par défaut = comportement de la 0.8.2) : fond pendant les fêtes (ambiance / garder mon fond), assombrissement Léger / Normal / Fort, accent cyan CAL ou couleur du fond, décor de saison sur l'économiseur oui / non.
+- Recherche (étape 1 de la proposition de CAL G) : loupe dans l'en-tête, barre « ouverture laser » 210 ms, clavier de la TV ; la requête est confiée à la recherche Google TV (« Partout ») ou à une appli installée (Netflix, Disney+, YouTube, Crunchyroll, Molotov, M6+). Aucun appel réseau du launcher. Historique local `search_recent` (6 au plus).
+- Testé [OBS] sur l'émulateur cal_tv_30 uniquement ; pas encore sur la TV. Sur l'émulateur, Google TV accepte la requête (écran de configuration faute de compte) et YouTube la reçoit par l'adresse youtube.com.
+- Aussi dans la 0.8.4 : cartes « Animés » et « Continuer » à sélection élément par élément ; allègement automatique (permission normale `KILL_BACKGROUND_PROCESSES`, ferme seulement des processus en arrière-plan, jamais une appli d'accueil ; rien n'est désactivé ni effacé, donc pas d'inverse propre) ; fuite mémoire de l'économiseur atténuée (vues et image libérées à la fin de chaque séance).
+- Vérifié [OBS] sur la TV : versionName=0.8.4, service Accueil actif, rôle HOME = fr.geekyoann.tv, accueil affiché. Défaut vu : case de l'heure trop étroite (chiffres au bord, flocon sur la date) → corrigé en 0.8.5.
+- À vérifier sur la TV [HYP] : quelles applis tierces acceptent la recherche directe (sinon elles s'ouvrent simplement, avec un message).
+- Inverse : `adb -s <IP_TV>:5555 install -r -d builds/tvhomelab-0.8.2-release.apk` (les clés `look_*` et `search_recent` restent dans les préférences et sont ignorées par la 0.8.2).
+
+### 2026-12-06 — V0.8.5 : case de l'heure refaite (accord de Yoann : « il faudra bien refaire la case »)
+- Changement d'affichage seul : heure 24 → 20 sp, case 132 → 124 dp, date en petites capitales « DIM · 6 DÉC » (jour en couleur d'accent), flocon / citrouille épinglés sur le coin bas gauche du cadre.
+- APK : `builds/tvhomelab-0.8.5-release.apk` (sha256 0d7d6dcd22f3110be5a01714703b3d04fc9cddf61c0672cb5a83ec44846cfd70).
+- Inverse : `adb -s <IP_TV>:5555 install -r -d builds/tvhomelab-0.8.4-release.apk`
+- Vérifié [OBS] sur la TV : versionName=0.8.5, service Accueil actif, case de l'heure lisible (capture).
+
+### 2026-12-06 — V0.8.6 : corrections issues des tests sur la TV (accord de Yoann : « on lance tout »)
+- Recherche : Crunchyroll et M6+ déclarent la recherche sans catégorie DEFAULT ; l'intention implicite échouait sans rien faire (et l'appui sur un animé ne lançait rien). On vise désormais leur activité directement ; résolution vérifiée avec MATCH_DEFAULT_ONLY.
+- Carte Animés : 8 épisodes au plus (il fallait ~20 appuis sur ▶ pour atteindre la carte suivante).
+- APK : `builds/tvhomelab-0.8.6-release.apk` (sha256 4d5d34aa92a9abacdac771c5c7e5e8ba4617656ffcc9674e5eb1ced06500417c).
+- Inverse : `adb -s <IP_TV>:5555 install -r -d builds/tvhomelab-0.8.5-release.apk`

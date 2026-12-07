@@ -4,7 +4,7 @@
 set -u
 export MSYS_NO_PATHCONV=1
 SERIAL="${1:?serial}"; PKG="${2:?paquet}"; ACT="${3:-}"
-ADB="${ADB:-adb}"
+ADB="${ADB:-$(command -v adb 2>/dev/null || echo "$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe")}"
 a() { "$ADB" -s "$SERIAL" shell "$@"; }
 if [ -n "$ACT" ]; then
   # ATTENTION : sur Android 11, « force-stop » désactive les services d'accessibilité de l'appli (dont le garde du

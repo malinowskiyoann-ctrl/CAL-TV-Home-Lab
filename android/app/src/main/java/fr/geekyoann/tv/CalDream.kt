@@ -15,6 +15,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -27,6 +29,12 @@ class CalDream : DreamService() {
     private lateinit var date: TextView
     private lateinit var image: ImageView
     private var shownKey: String? = null
+    // V0.8.4 : image décodée par cette session, libérée à la fermeture (fuite mesurée : ~16 Mo par session gardés en mémoire)
+    private var shownBitmap: android.graphics.Bitmap? = null
+    private var root: FrameLayout? = null
+    // V0.8.2 : décor de saison (couche Compose) et décalage de l'horloge qui va avec
+    private val decorLifecycle = DreamLifecycle()
+    private var clockBaseY = 0f
     // Décodage des fonds hors du fil principal (une seule image à la fois)
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
@@ -37,7 +45,7 @@ class CalDream : DreamService() {
             date.text = now.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE)).replaceFirstChar { it.titlecase(Locale.FRANCE) }
             // Petit déplacement à chaque minute (anti-marquage), sans animation
             block.translationX = Random.nextInt(-120, 120).toFloat()
-            block.translationY = Random.nextInt(-60, 60).toFloat()
+            block.translationY = clockBaseY + Random.nextInt(-60, 60).toFloat()
             refreshBackground()
             val delay = 60_000L - (System.currentTimeMillis() % 60_000L)
             handler.postDelayed(this, delay)
@@ -57,6 +65,17 @@ class CalDream : DreamService() {
             setColorFilter(Color.argb(110, 0, 0, 0))
         }
         root.addView(image)
+        this.root = root
+        // Décor de saison (Noël, Halloween) entre le fond et l'horloge ; rien pour le thème CAL
+        val season = currentSeason(this)
+        // Apparence Lab : le décor de saison peut être coupé
+        if (season != Season.Cal && loadLook(this).dreamDecor) {
+            decorLifecycle.start()
+            root.setViewTreeLifecycleOwner(decorLifecycle)
+            root.setViewTreeSavedStateRegistryOwner(decorLifecycle)
+            root.addView(dreamDecorView(this, season), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            clockBaseY = dreamClockOffsetDp(season) * density
+        }
         block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -107,12 +126,17 @@ class CalDream : DreamService() {
         val ctx = applicationContext
         worker.execute {
             val settings = loadBgSettings(ctx)
-            val ref = currentBackground(selected(listBackgrounds(ctx, settings.source), settings.excluded), settings.intervalMin) ?: BgRef.CalDefault
+            val ref = themedBackground(currentSeason(ctx), loadLook(ctx))
+                ?: currentBackground(selected(listBackgrounds(ctx, settings.source), settings.excluded), settings.intervalMin) ?: BgRef.CalDefault
             if (ref.key == shownKey) return@execute
             val bmp = decodeBackground(ctx, ref) ?: return@execute
             handler.post {
+                // Session terminée pendant le décodage : on ne garde rien
+                if (this.root == null) { bmp.recycle(); return@post }
                 shownKey = ref.key
                 image.setImageBitmap(bmp)
+                shownBitmap?.recycle()
+                shownBitmap = bmp
                 // Photos et fonds animés plus chargés : un peu plus sombres que le fond CAL
                 image.setColorFilter(Color.argb(if (ref is BgRef.CalDefault) 110 else 140, 0, 0, 0))
             }
@@ -121,6 +145,14 @@ class CalDream : DreamService() {
 
     override fun onDetachedFromWindow() {
         worker.shutdownNow()
+        handler.removeCallbacksAndMessages(null)
+        decorLifecycle.stop()
+        // Android garde des références vers la session terminée : on vide la fenêtre et on rend l'image tout de suite
+        image.setImageDrawable(null)
+        root?.removeAllViews()
+        root = null
+        shownBitmap?.recycle()
+        shownBitmap = null
         super.onDetachedFromWindow()
     }
 

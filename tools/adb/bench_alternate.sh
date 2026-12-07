@@ -3,7 +3,7 @@
 set -u
 export MSYS_NO_PATHCONV=1
 S="${1:?serial}"; N="${2:-2}"
-ADB="${ADB:-adb}"
+ADB="${ADB:-$(command -v adb 2>/dev/null || echo "$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe")}"
 a() { "$ADB" -s "$S" shell "$@"; }
 NAV='for k in 22 22 22 22 22 22 21 21 21 22 22 22 22 21 21 21 22 22 21 21 21 21 21 21 21; do input keyevent $k; sleep 0.4; done'
 bench() { # bench <label> <pkg> <commande de mise au premier plan>

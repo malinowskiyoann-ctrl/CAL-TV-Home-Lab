@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -89,6 +90,38 @@ fun CalLogo(modifier: Modifier = Modifier, color: Color = Cal.Accent, accent: Co
         }
         drawPath(hex, color, style = Stroke(width = r * 0.13f))
         drawNodes(c, r * 0.48f, accent, r * 0.09f)
+    }
+}
+
+/**
+ * Icône « Labs » (V0.8), d'après le croquis de Yoann : hexagone ouvert à droite (le C de CAL)
+ * et L de connexions (trois nœuds reliés), référence à son assistant multi-personnalités CAL.
+ * Même géométrie que design/logo/labs_icone.svg.
+ */
+@Composable
+fun LabsIcon(modifier: Modifier = Modifier, color: Color = Cal.Nexus, accent: Color = Cal.Accent) {
+    Canvas(modifier) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val r = size.minDimension / 2 * 0.9f
+        val stroke = r * 0.14f
+        // Sommets d'un hexagone à côtés horizontaux : 0 droite, 1 bas-droite, 2 bas-gauche, 3 gauche, 4 haut-gauche, 5 haut-droite
+        val h = (0 until 6).map { k ->
+            val a = Math.toRadians(60.0 * k)
+            Offset(c.x + r * cos(a).toFloat(), c.y + r * sin(a).toFloat())
+        }
+        val openEnd = Offset(h[5].x + (h[0].x - h[5].x) * 0.55f, h[5].y + (h[0].y - h[5].y) * 0.55f)
+        val hex = Path().apply {
+            moveTo(h[1].x, h[1].y)
+            for (k in 2..5) lineTo(h[k].x, h[k].y)
+            lineTo(openEnd.x, openEnd.y)
+        }
+        drawPath(hex, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val top = Offset(c.x - r * 0.38f, c.y - r * 0.52f)
+        val corner = Offset(c.x - r * 0.38f, c.y + r * 0.42f)
+        val foot = Offset(c.x + r * 0.20f, c.y + r * 0.42f)
+        val l = Path().apply { moveTo(top.x, top.y); lineTo(corner.x, corner.y); lineTo(foot.x, foot.y) }
+        drawPath(l, accent, style = Stroke(width = stroke * 0.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        for (p in listOf(top, corner, foot)) drawCircle(accent, radius = stroke * 0.9f, center = p)
     }
 }
 

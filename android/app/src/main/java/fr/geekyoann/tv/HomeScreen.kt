@@ -77,6 +77,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -325,7 +328,7 @@ fun HomeScreen(
     val watchNextGranted = remember(resumes, permissionTick) { hasWatchNextAccess(context) }
     val guardMissing = remember(resumes) { HomeGuardService.isGuardMissing(context) }
     val watchNext by produceState<List<WatchNextItem>?>(null, visible, resumes, permissionTick) {
-        value = if (visible && watchNextGranted) withContext(Dispatchers.IO) { loadWatchNext(context) } else null
+        value = if (visible && watchNextGranted) withContext(Dispatchers.IO) { loadWatchNext(context, max = 6) } else null
     }
     val online = remember(resumes, now.minute) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
@@ -333,18 +336,40 @@ fun HomeScreen(
     }
     // ---- Fond : fixe (CAL) ou carrousel Geek / Photos, changé toutes les 1, 2, 5 ou 24 h ----
     var bg by remember { mutableStateOf(loadBgSettings(context)) }
-    var pickerOpen by remember { mutableStateOf(false) }
+    // Thème de saison (V0.8) : selon la date ou choisi à la main ; les décorations lisent SeasonState
+    var seasonMode by remember { mutableStateOf(loadSeasonMode(context)) }
+    // Positions (px, dans la zone qui défile) des titres « Vos applications » et « En ce moment »
+    var favTitleY by remember { mutableIntStateOf(0) }
+    var momentTitleY by remember { mutableIntStateOf(0) }
+    val season = resolveSeason(seasonMode, now.toLocalDate())
+    SideEffect { SeasonState.current = season }
+    // Apparence Lab (V0.8.3) : une seule carte, une seule fenêtre pour thème, fond, voile, accent et économiseur
+    var look by remember { mutableStateOf(loadLook(context)) }
+    var lookOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    // Allègement (V0.8.4) : automatique au retour sur l'accueil si la mémoire est basse, ou à la demande
+    var lastTrim by remember { mutableStateOf<TrimResult?>(null) }
+    LaunchedEffect(resumes, look.autoTrim) {
+        if (!look.autoTrim || apps.isEmpty()) return@LaunchedEffect
+        // On laisse l'accueil s'afficher d'abord
+        delay(3000)
+        Optimizer.autoTrimIfNeeded(context, apps.map { it.packageName })?.let { lastTrim = it }
+    }
     // Hors du fil principal : lister ~34 fichiers via le stockage partagé (FUSE) coûte cher au démarrage.
     // En attendant, on part du dernier fond affiché (cache disque) pour ne jamais montrer d'écran noir.
     val bgList by produceState<List<BgRef>?>(null, bg.source, resumes, permissionTick) {
         value = withContext(Dispatchers.IO) { listBackgrounds(context, bg.source) }
     }
-    val bgRef = bgList?.let { currentBackground(selected(it, bg.excluded), bg.intervalMin, System.currentTimeMillis()) ?: BgRef.CalDefault }
+    // Thème de saison actif : fond d'ambiance fixe, sauf si « Garder mon fond » est choisi dans Apparence Lab
+    val bgRef = themedBackground(season, look)
+        ?: bgList?.let { currentBackground(selected(it, bg.excluded), bg.intervalMin, System.currentTimeMillis()) ?: BgRef.CalDefault }
         ?: lastBackgroundRef(context)
     // Decoded only while the home screen is on screen; ~8 MB freed the moment an app or input takes over.
-    val wallpaper by produceState<Wallpaper?>(null, visible, bgRef.key) {
+    val wallpaper by produceState<Wallpaper?>(null, visible, bgRef.key, look.scrim) {
         val t0 = SystemClock.elapsedRealtime()
-        value = if (visible) withContext(Dispatchers.Default) { loadWallpaperCached(context, bgRef) ?: loadWallpaperCached(context, BgRef.CalDefault) } else null
+        value = if (visible) withContext(Dispatchers.Default) {
+            loadWallpaperCached(context, bgRef, look.scrim) ?: loadWallpaperCached(context, BgRef.CalDefault, look.scrim)
+        } else null
         Log.i("TVHomeLabPerf", "fond ${bgRef.key.takeLast(40)} en ${SystemClock.elapsedRealtime() - t0} ms")
     }
     val driftClock = rememberDriftClock(visible)
@@ -379,11 +404,12 @@ fun HomeScreen(
     )
 
     val edgeMargin = with(density) { 40.dp.toPx() }
+    val accent = if (look.accent == AccentMode.Fond) wallpaper?.accent ?: Cal.Nexus else Cal.Nexus
     MaterialTheme(colorScheme = darkColorScheme()) {
         CompositionLocalProvider(
             LocalBringIntoViewSpec provides remember(edgeMargin) { minimalScroll(edgeMargin) },
             LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = UiText),
-            LocalAccent provides Cal.Nexus,
+            LocalAccent provides accent,
         ) {
             Box(
                 Modifier
@@ -427,6 +453,12 @@ fun HomeScreen(
                 val screenSize = with(density) { Size(screenWidth, configuration.screenHeightDp.dp.toPx()) }
                 // ZONE FIXE : le fond ne bouge jamais (ni défilement, ni assombrissement au scroll)
                 LivingWallpaper(wallpaper, driftClock) { 0f }
+                if (SeasonState.isChristmas) {
+                    Box(Modifier.matchParentSize().christmasFrame())
+                }
+                if (SeasonState.isHalloween) {
+                    Box(Modifier.matchParentSize().halloweenFrame())
+                }
                 val glassSource = wallpaper?.let { GlassSource(it.frosted, { wallpaperBounds(screenSize, driftClock.value) }) }
                 CompositionLocalProvider(LocalGlassSource provides glassSource) {
                 Column(Modifier.fillMaxSize()) {
@@ -438,10 +470,24 @@ fun HomeScreen(
                             NavTab.Inputs -> launch(context, Intent("com.android.tv.action.VIEW_INPUTS"))
                             NavTab.Settings -> launch(context, Intent(android.provider.Settings.ACTION_SETTINGS))
                         }
-                    }, Modifier.padding(start = EdgePadding, end = EdgePadding, top = 22.dp))
+                    }, Modifier.padding(start = EdgePadding, end = EdgePadding, top = 22.dp), onSearch = { searchOpen = true })
                     val movingHint = movingId?.let { id -> byPackage[id]?.label }?.let { "Déplacement : $it  ·  ◀ ▶ pour déplacer, OK pour terminer" }
-                    Row(
-                        Modifier.fillMaxWidth().height(if (movingHint != null || guardMissing) 56.dp else 168.dp).padding(start = EdgePadding, end = EdgePadding, top = if (movingHint != null || guardMissing) 10.dp else 0.dp),
+                    val decoration = if (visible && movingHint == null && !guardMissing) {
+                        when (SeasonState.current) {
+                            Season.Noel -> christmasBackdrop()
+                            Season.Halloween -> halloweenBackdrop()
+                            Season.Cal -> Modifier
+                        }
+                    } else {
+                        Modifier
+                    }
+                    // V0.8.1 : la bande décorée (168 dp) défile avec les rangées, pour que rien ne glisse « sous » elle ;
+                    // seule la ligne de message (déplacement, avertissement) reste fixe quand elle est affichée
+                    if (movingHint != null || guardMissing) Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(start = EdgePadding, end = EdgePadding, top = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // V0.7 : plus de grand titre « Accueil famille » ; il ne reste que le nom de l'appli focalisée, à droite
@@ -477,7 +523,20 @@ fun HomeScreen(
                             .verticalScroll(scroll)
                     ) {
                     val onFocused = { app: TvApp -> focusedApp = app }
-                    SectionTitle("Vos applications", Modifier.padding(start = EdgePadding, top = 8.dp))
+                    // Palier de défilement, lancé juste après le défilement automatique du focus (sinon il l'annule)
+                    fun scrollToStep(y: Int) { scope.launch { delay(60); scroll.animateScrollTo(y) } }
+                    // Retour sur la rangée des applis : on remonte tout en haut (décor, titre et vignette entiers)
+                    val onFavouriteFocused = { app: TvApp -> focusedApp = app; scrollToStep(0); Unit }
+                    // Défilement par paliers : chaque rangée s'affiche entière, jamais coupée sous l'en-tête
+                    val onAllAppsFocused = { app: TvApp -> focusedApp = app; scrollToStep(momentTitleY); Unit }
+                    if (movingHint == null && !guardMissing) Box(Modifier.fillMaxWidth().height(168.dp).then(decoration))
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { favTitleY = it.positionInParent().y.toInt() }) {
+                        SectionTitle("Vos applications", Modifier.padding(start = EdgePadding, top = 8.dp))
+                        // Emplacement d'une vignette personnelle (vide dans la version publique)
+                        if (visible) Box(Modifier.matchParentSize().padding(end = EdgePadding, top = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                            PersonalBadgeSlot(now)
+                        }
+                    }
                     val topRow = favourites
                     val allAppsFirst = if (topRow.isEmpty()) firstTile else allAppsHead
                     Shelf(
@@ -486,52 +545,59 @@ fun HomeScreen(
                         firstTile.takeIf { topRow.isNotEmpty() },
                         onLaunch,
                         { openMenu(MenuTarget(it, canMove = true)) },
-                        onFocused,
+                        onFavouriteFocused,
                         FavouriteTileWidth,
                         FavouriteTileHeight,
                     )
-                    SectionTitle("En ce moment", Modifier.padding(start = EdgePadding, top = 2.dp))
+                    SectionTitle("En ce moment", Modifier.padding(start = EdgePadding, top = 2.dp)
+                        .onGloballyPositioned { momentTitleY = it.positionInParent().y.toInt() })
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = EdgePadding, vertical = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) scrollToStep(favTitleY) },
                     ) {
                         item(key = "meteo") {
                             WidgetCard(240.dp, "Météo · $WEATHER_CITY", R.drawable.tb_cloud, onClick = { weatherRefresh++ }) {
                                 WeatherContent(weather, weatherFailed)
                             }
                         }
+                        // V0.8.4 : dès qu'une carte a des éléments, chacun se choisit à part (avant : OK lançait le premier)
                         item(key = "animes") {
-                            WidgetCard(310.dp, "Animés de la semaine · Crunchyroll", R.drawable.tb_apps, onClick = {
+                            val list = anime
+                            if (!list.isNullOrEmpty()) ItemsCard(310.dp, "Animés de la semaine · Crunchyroll", R.drawable.tb_apps) {
+                                // L'épisode choisi est cherché dans Crunchyroll (sinon l'appli s'ouvre, avec un message)
+                                AnimeContent(list, animeFailed, onPick = { ep ->
+                                    SEARCH_TARGETS.firstOrNull { it.pkg == "com.crunchyroll.crunchyroid" }?.let { runSearch(context, it, ep.title) }
+                                })
+                            } else WidgetCard(310.dp, "Animés de la semaine · Crunchyroll", R.drawable.tb_apps, onClick = {
                                 byPackage["com.crunchyroll.crunchyroid"]?.let(onLaunch)
-                            }) { AnimeContent(anime, animeFailed) }
+                            }) { AnimeContent(list, animeFailed) }
                         }
                         item(key = "continuer") {
-                            WidgetCard(310.dp, "Continuer le visionnage", R.drawable.tb_history, onClick = {
+                            val list = watchNext
+                            if (watchNextGranted && !list.isNullOrEmpty()) ItemsCard(310.dp, "Continuer le visionnage", R.drawable.tb_history) {
+                                ContinueContent(list, true, onPick = { w -> w.intent?.let { launch(context, it) } })
+                            } else WidgetCard(310.dp, "Continuer le visionnage", R.drawable.tb_history, onClick = {
                                 if (!watchNextGranted) onRequestWatchNext()
-                                else watchNext?.firstOrNull()?.intent?.let { launch(context, it) }
-                            }) { ContinueContent(watchNext, watchNextGranted) }
+                            }) { ContinueContent(list, watchNextGranted) }
                         }
                         item(key = "entrees") {
-                            WidgetCard(310.dp, "Entrées / HDMI", R.drawable.tb_device_tv, onClick = {
+                            if (inputs.isNotEmpty()) ItemsCard(310.dp, "Entrées / HDMI", R.drawable.tb_device_tv) {
+                                MiniTiles(inputs, "", onPick = onLaunch)
+                            } else WidgetCard(310.dp, "Entrées / HDMI", R.drawable.tb_device_tv, onClick = {
                                 launch(context, Intent("com.android.tv.action.VIEW_INPUTS"))
                             }) { MiniTiles(inputs, "Aucun appareil HDMI détecté") }
                         }
-                        item(key = "fond") {
-                            BackgroundCard(bg, count = bgList?.let { selected(it, bg.excluded).size } ?: 0, imageAccess = hasImageAccess(context),
-                                onSelect = { pickerOpen = true }, onChange = {
-                                bg = it
-                                saveBgSettings(context, it)
-                                // Geek et Photos lisent les images de la TV : Android demande l'accès (fenêtre) si besoin
-                                if (it.source != BgSource.Cal && !hasImageAccess(context)) onRequestImages()
-                            })
+                        item(key = "apparence") {
+                            AppearanceCard(look, seasonMode, season, bg, count = bgList?.let { selected(it, bg.excluded).size } ?: 0,
+                                onOpen = { lookOpen = true })
                         }
                         item(key = "reglages") {
                             QuickSettingsCard(onOpen = { action -> launch(context, Intent(action)) })
                         }
                         if (recent.isNotEmpty()) item(key = "recents") {
-                            WidgetCard(310.dp, "Récemment utilisées", R.drawable.tb_history, onClick = { onLaunch(recent.first()) }) {
-                                MiniTiles(recent, "")
+                            ItemsCard(310.dp, "Récemment utilisées", R.drawable.tb_history) {
+                                MiniTiles(recent, "", onPick = onLaunch)
                             }
                         }
                     }
@@ -544,28 +610,47 @@ fun HomeScreen(
                         allAppsFirst,
                         onLaunch,
                         { if (it.packageName != SETTINGS_TILE) openMenu(MenuTarget(it, canMove = true)) },
-                        onFocused,
+                        onAllAppsFocused,
                     )
-                    Spacer(Modifier.height(40.dp))
+                    Spacer(Modifier.height(40.dp).christmasFooter().halloweenFooter())
+                    // Marge de fin : permet le palier « Toutes les applis » (favoris entièrement sortis, jamais coupés)
+                    Spacer(Modifier.height(220.dp))
                     }
                 }
                 }
             }
         }
 
-        if (pickerOpen) {
-            BackgroundPicker(
-                images = bgList.orEmpty(),
-                excluded = bg.excluded,
-                onToggle = { key ->
-                    bg = bg.copy(excluded = if (key in bg.excluded) bg.excluded - key else bg.excluded + key)
-                    saveBgSettings(context, bg)
+        if (searchOpen) CompositionLocalProvider(
+            LocalAccent provides accent,
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = UiText),
+        ) {
+            SearchOverlay(apps = apps, onLaunchApp = onLaunch, onDismiss = { searchOpen = false })
+        }
+
+        if (lookOpen) CompositionLocalProvider(
+            LocalAccent provides accent,
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = UiText),
+        ) {
+            AppearanceScreen(
+                mode = seasonMode,
+                season = season,
+                look = look,
+                bg = bg,
+                images = bgList,
+                imageAccess = hasImageAccess(context),
+                currentAccent = accent,
+                trimStatus = trimLabel(lastTrim),
+                onTrimNow = { scope.launch { lastTrim = Optimizer.trim(context, apps.map { it.packageName }) } },
+                onMode = { seasonMode = it; saveSeasonMode(context, it) },
+                onLook = { look = it; saveLook(context, it) },
+                onBg = {
+                    bg = it
+                    saveBgSettings(context, it)
+                    // Geek et Photos lisent les images de la TV : Android demande l'accès (fenêtre) si besoin
+                    if (it.source != BgSource.Cal && !hasImageAccess(context)) onRequestImages()
                 },
-                onAll = { all ->
-                    bg = bg.copy(excluded = if (all) emptySet() else bgList.orEmpty().map { it.key }.toSet())
-                    saveBgSettings(context, bg)
-                },
-                onDismiss = { pickerOpen = false },
+                onDismiss = { lookOpen = false },
             )
         }
 
@@ -794,7 +879,7 @@ private fun AppTile(
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.size(width, height),
+        modifier = modifier.size(width, height).christmasTileTrim().halloweenTileTrim(),
         shape = ClickableSurfaceDefaults.shape(TileShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (app.hasBanner) Color.Transparent else Cal.Bg.copy(alpha = 0.78f),
