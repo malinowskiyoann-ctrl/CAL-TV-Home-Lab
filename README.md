@@ -5,7 +5,7 @@ TV Home Lab est un écran d'accueil léger, familial et personnalisable pour une
 
 ![Accueil TV Home Lab, thème de Noël](docs/screenshots/accueil_noel.jpg)
 
-**[→ Installer pas à pas (tutoriel simple)](docs/TUTORIEL.md)**
+**[→ Installer pas à pas (tutoriel simple)](docs/TUTORIEL.md)** · **[▶ Présentation de la V0.8 en vidéo (3 min)](https://youtu.be/a4bDpws0nVo)**
 
 ## Pourquoi ce projet
 
