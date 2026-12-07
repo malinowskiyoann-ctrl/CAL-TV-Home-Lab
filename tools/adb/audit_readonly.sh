@@ -5,7 +5,7 @@
 set -u
 SERIAL="${1:?serial ADB requis, ex <IP_TV>:5555}"
 OUT="${2:-audit/baseline/$(date +%Y%m%d-%H%M%S)}"
-ADB="${ADB:-adb}"
+ADB="${ADB:-$(command -v adb 2>/dev/null || echo "$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe")}"
 mkdir -p "$OUT"
 run() { # run <fichier> <commande shell distante>
   local f="$1"; shift

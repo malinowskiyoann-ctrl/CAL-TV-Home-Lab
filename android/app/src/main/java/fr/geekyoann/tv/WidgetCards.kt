@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,12 +58,12 @@ enum class NavTab(val label: String, val icon: Int) {
 }
 
 @Composable
-fun FixedHeader(now: LocalDateTime, online: Boolean, onTab: (NavTab) -> Unit, modifier: Modifier = Modifier) {
+fun FixedHeader(now: LocalDateTime, online: Boolean, onTab: (NavTab) -> Unit, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
     val accent = LocalAccent.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        CalLogo(Modifier.size(34.dp), color = accent)
+        LabsIcon(Modifier.size(36.dp), color = accent)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.hudPlate(accent).padding(start = 14.dp, end = 16.dp, top = 5.dp, bottom = 6.dp)) {
+        Column(Modifier.hudPlate(accent).christmasTitleTrim().halloweenTitleTrim().padding(start = 14.dp, end = 16.dp, top = 5.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("TV HOME LAB", color = Cal.Text, fontSize = 17.sp, fontFamily = UiTitle, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text(" · ", color = Cal.TextDim, fontSize = 16.sp)
@@ -71,6 +74,9 @@ fun FixedHeader(now: LocalDateTime, online: Boolean, onTab: (NavTab) -> Unit, mo
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (tab in NavTab.entries) NavPill(tab, onClick = { onTab(tab) })
+            if (onSearch != null) {
+                SearchPill(onSearch)
+            }
         }
         Spacer(Modifier.weight(1f))
         Icon(painterResource(if (online) R.drawable.tb_wifi else R.drawable.tb_wifi_off), contentDescription = null,
@@ -81,7 +87,9 @@ fun FixedHeader(now: LocalDateTime, online: Boolean, onTab: (NavTab) -> Unit, mo
             Modifier
                 // Largeur fixe et texte centré : la mesure intrinsèque d'Orbitron (police variable) sous-estimait
                 // la largeur réelle des chiffres, et le dernier chiffre débordait du panneau (V0.7)
-                .width(132.dp)
+                // V0.8.4 : heure ramenée à 20 sp (≈ 91 dp mesurés à l'écran) → 16 dp de marge de chaque côté ;
+                // les décors de saison sont épinglés sur le coin bas gauche, hors du texte
+                .width(124.dp)
                 .drawBehind {
                     val cut = 8.dp.toPx()
                     val p = androidx.compose.ui.graphics.Path().apply {
@@ -91,13 +99,22 @@ fun FixedHeader(now: LocalDateTime, online: Boolean, onTab: (NavTab) -> Unit, mo
                     drawPath(p, Cal.Bg.copy(alpha = 0.85f))
                     drawPath(p, Cal.Line, style = Stroke(1.dp.toPx()))
                 }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .christmasClockTrim()
+                .halloweenClockTrim()
+                .padding(top = 6.dp, bottom = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.FRANCE)), color = Cal.Text, fontSize = 24.sp,
-                fontFamily = UiTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-            Text(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.FRANCE)).replaceFirstChar { it.titlecase(Locale.FRANCE) },
-                color = Cal.TextDim, fontSize = 12.sp, maxLines = 1, softWrap = false)
+            Text(now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.FRANCE)), color = Cal.Text, fontSize = 20.sp,
+                fontFamily = UiTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, letterSpacing = 1.sp)
+            Spacer(Modifier.height(2.dp))
+            // Même style que « ANDROID TV · FAMILLE » : petites capitales espacées, jour en couleur d'accent
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(now.format(DateTimeFormatter.ofPattern("EEE", Locale.FRANCE)).trimEnd('.').uppercase(Locale.FRANCE),
+                    color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp, maxLines = 1, softWrap = false)
+                Text(" · ", color = Cal.TextDim, fontSize = 10.sp)
+                Text(now.format(DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)).trimEnd('.').uppercase(Locale.FRANCE),
+                    color = Cal.TextDim, fontSize = 10.sp, letterSpacing = 1.5.sp, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
@@ -120,7 +137,8 @@ private fun NavPill(tab: NavTab, onClick: () -> Unit) {
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {
-        Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 8 dp (au lieu de 11) : place pour la loupe de recherche sans pousser l'heure hors de l'écran
+        Row(Modifier.christmasNavTrim(tab).halloweenNavTrim(tab).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(tab.icon), contentDescription = null, tint = Cal.Text, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(tab.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
@@ -175,28 +193,35 @@ fun WeatherContent(w: Weather?, failed: Boolean) {
         Text(if (failed) "Météo indisponible (réseau)" else "Chargement…", color = Cal.TextDim, fontSize = 14.sp)
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(w.icon), contentDescription = null, tint = Cal.Amber, modifier = Modifier.size(38.dp))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("${w.temp} °C", color = Cal.Text, fontSize = 26.sp, fontFamily = UiDisplay, fontWeight = FontWeight.SemiBold)
-            Text(w.label, color = Cal.Text, fontSize = 12.sp)
-            Text("↑ ${w.max} °C   ↓ ${w.min} °C   ·  $WEATHER_CITY", color = Cal.TextDim, fontSize = 10.sp)
+    Box(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(w.icon), contentDescription = null, tint = Cal.Amber, modifier = Modifier.size(38.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("${w.temp} °C", color = Cal.Text, fontSize = 26.sp, fontFamily = UiDisplay, fontWeight = FontWeight.SemiBold)
+                Text(w.label, color = Cal.Text, fontSize = 12.sp)
+                Text("↑ ${w.max} °C   ↓ ${w.min} °C   ·  $WEATHER_CITY", color = Cal.TextDim, fontSize = 10.sp)
+            }
         }
+        // Attribution demandée par la licence CC BY 4.0 des données Open-Meteo : discrète, style HUD CAL
+        Text(
+            "OPEN-METEO.COM", color = Cal.TextDim.copy(alpha = 0.7f), fontSize = 8.sp, fontFamily = UiTitle,
+            letterSpacing = 1.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomEnd),
+        )
     }
 }
 
 private val DAY_FR = DateTimeFormatter.ofPattern("EEE HH'h'mm", Locale.FRANCE)
 
 @Composable
-fun AnimeContent(list: List<AnimeEpisode>?, failed: Boolean) {
+fun AnimeContent(list: List<AnimeEpisode>?, failed: Boolean, onPick: ((AnimeEpisode) -> Unit)? = null) {
     if (list.isNullOrEmpty()) {
         Text(if (failed) "Programme indisponible (réseau)" else if (list == null) "Chargement…" else "Aucun épisode trouvé cette semaine",
             color = Cal.TextDim, fontSize = 14.sp)
         return
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (ep in list.take(4)) {
+    // Au plus 8 épisodes : avec toute la semaine (20+), il fallait 20 appuis sur ▶ pour atteindre la carte suivante (TV, 0.8.5)
+    PickRow(list, if (onPick == null) 4 else minOf(list.size, 8), onPick, spacing = 8.dp) { ep ->
             Column(Modifier.width(60.dp)) {
                 Box(Modifier.size(60.dp, 52.dp).drawBehind { drawRoundRect(Cal.SurfaceHi, cornerRadius = CornerRadius(12f)) }) {
                     ep.cover?.let { Image(it, contentDescription = ep.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -206,19 +231,17 @@ fun AnimeContent(list: List<AnimeEpisode>?, failed: Boolean) {
                 val at = LocalDateTime.ofInstant(Instant.ofEpochSecond(ep.airingAt), ZoneId.systemDefault())
                 Text("Ép. ${ep.episode} · ${at.format(DAY_FR)}", color = Cal.TextDim, fontSize = 9.sp, maxLines = 1)
             }
-        }
     }
 }
 
 /** Mini-tuiles d'applis (récents) ou d'entrées : icône/bannière + libellé. */
 @Composable
-fun MiniTiles(items: List<TvApp>, empty: String) {
+fun MiniTiles(items: List<TvApp>, empty: String, onPick: ((TvApp) -> Unit)? = null) {
     if (items.isEmpty()) {
         Text(empty, color = Cal.TextDim, fontSize = 13.sp)
         return
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (app in items.take(4)) {
+    PickRow(items, if (onPick == null) 4 else items.size, onPick, spacing = 10.dp) { app ->
             Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.size(60.dp, 34.dp).drawBehind {
@@ -235,12 +258,11 @@ fun MiniTiles(items: List<TvApp>, empty: String) {
                 Text(app.label, color = Cal.Text, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 app.detail?.let { Text(it, color = Cal.TextDim, fontSize = 9.sp, maxLines = 1) }
             }
-        }
     }
 }
 
 @Composable
-fun ContinueContent(items: List<WatchNextItem>?, granted: Boolean) {
+fun ContinueContent(items: List<WatchNextItem>?, granted: Boolean, onPick: ((WatchNextItem) -> Unit)? = null) {
     when {
         !granted -> {
             Text("Appuie sur OK pour autoriser la lecture des programmes en cours (fenêtre Android).", color = Cal.TextDim, fontSize = 13.sp)
@@ -252,8 +274,7 @@ fun ContinueContent(items: List<WatchNextItem>?, granted: Boolean) {
             return
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (it in items!!.take(2)) {
+    PickRow(items!!, if (onPick == null) 2 else items.size, onPick, spacing = 12.dp) {
             Column(Modifier.width(122.dp)) {
                 Box(Modifier.size(122.dp, 54.dp).drawBehind { drawRoundRect(Cal.SurfaceHi, cornerRadius = CornerRadius(10f)) }) {
                     it.poster?.let { p -> Image(p, contentDescription = it.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -269,7 +290,57 @@ fun ContinueContent(items: List<WatchNextItem>?, granted: Boolean) {
                 Text(it.title, color = Cal.Text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 it.subtitle?.let { s -> Text(s, color = Cal.TextDim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+    }
+}
+
+// ---------- Cartes à éléments (V0.8.4) : chaque animé, programme ou appli se choisit à la télécommande ----------
+/**
+ * Sans [onPick] : rangée fixe des [max] premiers éléments (la carte entière est cliquable).
+ * Avec [onPick] : rangée défilante, chaque élément focalisable (contour seul au repos : règle perf n°5).
+ */
+@Composable
+private fun <T> PickRow(items: List<T>, max: Int, onPick: ((T) -> Unit)?, spacing: Dp, content: @Composable (T) -> Unit) {
+    if (onPick == null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing)) { for (it in items.take(max)) content(it) }
+        return
+    }
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(10.dp)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(spacing - 6.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
+        items(items.take(max)) { item ->
+            Surface(
+                onClick = { onPick(item) },
+                shape = ClickableSurfaceDefaults.shape(shape),
+                colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Cal.SurfaceHi),
+                border = ClickableSurfaceDefaults.border(
+                    border = Border(BorderStroke(1.dp, Color.Transparent), shape = shape),
+                    focusedBorder = Border(BorderStroke(2.dp, accent), shape = shape),
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+            ) {
+                Box(Modifier.padding(3.dp)) { content(item) }
+            }
         }
+    }
+}
+
+/** Carte non focalisable dont les éléments se choisissent un par un (même gabarit que [WidgetCard]). */
+@Composable
+fun ItemsCard(width: Dp, title: String, icon: Int, content: @Composable () -> Unit) {
+    val accent = LocalAccent.current
+    Column(
+        Modifier
+            .size(width, WidgetHeight)
+            .drawBehind { drawRoundRect(Cal.Line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx())) }
+            .padding(start = 7.dp, end = 7.dp, top = 10.dp, bottom = 4.dp)
+    ) {
+        Row(Modifier.padding(start = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = Cal.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(4.dp))
+        content()
     }
 }
 
@@ -324,13 +395,14 @@ fun QuickSettingsCard(onOpen: (String) -> Unit) {
     }
 }
 
-// ---------- Fond d'écran (V0.4.1) : source et rythme du carrousel ----------
+// ---------- Pastille de choix (Apparence Lab) : sélectionnée = accent, focus = contour blanc ----------
 @Composable
-private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Chip(label: String, selected: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = LocalAccent.current
     val shape = RoundedCornerShape(50)
     Surface(
         onClick = { if (enabled) onClick() },
+        modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) accent.copy(alpha = 0.22f) else Color.Transparent,
@@ -338,46 +410,11 @@ private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, onCl
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(BorderStroke(if (selected) 2.dp else 1.dp, if (selected) accent else Cal.Line), shape = shape),
-            focusedBorder = Border(BorderStroke(3.dp, accent), shape = shape),
+            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = shape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
-        Text(label, color = if (enabled) Cal.Text else Cal.TextDim, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp))
-    }
-}
-
-@Composable
-fun BackgroundCard(settings: BgSettings, count: Int, imageAccess: Boolean, onSelect: () -> Unit, onChange: (BgSettings) -> Unit) {
-    val accent = LocalAccent.current
-    Column(
-        Modifier
-            .size(340.dp, WidgetHeight)
-            .drawBehind { drawRoundRect(Cal.Line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx())) }
-            .padding(10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.tb_photo), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Fond d’écran", color = Cal.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (src in BgSource.entries) Chip(src.label, settings.source == src) { onChange(settings.copy(source = src)) }
-            Chip("Sélection…", false, enabled = settings.source != BgSource.Cal) { onSelect() }
-        }
-        Spacer(Modifier.height(6.dp))
-        val rotating = settings.source != BgSource.Cal
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (m in BG_INTERVALS_MIN) Chip(intervalLabel(m), rotating && settings.intervalMin == m, enabled = rotating) { onChange(settings.copy(intervalMin = m)) }
-        }
-        Spacer(Modifier.height(5.dp))
-        val status = when {
-            settings.source == BgSource.Cal -> "Fond CAL fixe"
-            !imageAccess -> "$count fond${if (count > 1) "s" else ""} intégré${if (count > 1) "s" else ""} · OK sur ${settings.source.label} pour lire les images de la TV"
-            count == 0 && settings.source == BgSource.Photos -> "Aucune photo : dépose-les dans Pictures/Photos"
-            else -> "$count image${if (count > 1) "s" else ""} · change toutes les ${intervalLabel(settings.intervalMin)}"
-        }
-        Text(status, color = Cal.TextDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = if (enabled) Cal.Text else Cal.TextDim, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp))
     }
 }
