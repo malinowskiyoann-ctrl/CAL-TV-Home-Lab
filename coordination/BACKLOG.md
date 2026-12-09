@@ -35,3 +35,10 @@
 | C6 | **Pilotage depuis le téléphone / PC** (androidtvremote2, sans ADB) | ✅ service 6466/6467 présent | L |
 | C7 | Fiches animés : OK sur une affiche → recherche de la série dans Crunchyroll | 🟡 lien profond Crunchyroll non documenté, à tester | M |
 | C8 | Thème qui suit le fond : couleur d'accent extraite du fond en cours (cyan/violet/ambre) | ✅ calcul une fois par fond | S |
+
+## En attente de la prochaine mise à jour (2026-12-02)
+- Compilé et commité, **pas encore installé sur la TV** (toujours V0.7.7) :
+  - Tâche Gradle `copyUiFont` : la police Inter survit à `gradlew clean assembleRelease`.
+  - Attribution « OPEN-METEO.COM » (licence CC BY 4.0) en bas à droite du widget météo.
+- Dépôt public GitHub : correctif Gradle publié ; attribution Open-Meteo poussée sur la branche `fix/open-meteo-attribution` (pull request à ouvrir et relire par ChatGPT).
+- Synchronisation dev → public : uniquement via `tools/release/export-public.ps1` (voir `tools/release/README.md`), branche `sync/…` + pull request, jamais `main`.
